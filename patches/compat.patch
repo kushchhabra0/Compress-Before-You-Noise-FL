@@ -1,0 +1,42 @@
+diff --git a/configurations.py b/configurations.py
+index a20e563..87d0108 100644
+--- a/configurations.py
++++ b/configurations.py
+@@ -59,9 +59,9 @@ def args_parser():
+                         help="perform scalar (lattice_dim=1) or lattice (lattice_dim=2) quantization ")
+     parser.add_argument('--R', type=int, default=1,
+                         help="compression rate (number of bits per sample)")
+-    parser.add_argument('--gamma', type=float, default=set_gamma(parser.parse_args()),
++    parser.add_argument('--gamma', type=float, default=set_gamma(parser.parse_known_args()[0]),
+                         help="quantizer dynamic range")
+-    parser.add_argument('--vec_normalization', type=bool, default=set_vec_normalization(parser.parse_args()),
++    parser.add_argument('--vec_normalization', type=bool, default=set_vec_normalization(parser.parse_known_args()[0]),
+                         help="whether to perform vectorized normalization, otherwise perform scalar normalization")
+ 
+     # learning arguments
+diff --git a/federated_utils.py b/federated_utils.py
+index cddc968..dd1c424 100644
+--- a/federated_utils.py
++++ b/federated_utils.py
+@@ -20,7 +20,7 @@ def federated_setup(global_model, train_data, args):
+                                 momentum=args.momentum) if args.optimizer == 'sgd' \
+             else optim.Adam(user['model'].parameters(), lr=args.lr)
+         if args.lr_scheduler:
+-            user['scheduler'] = optim.lr_scheduler.ReduceLROnPlateau(user['opt'], patience=10, factor=0.1, verbose=True)
++            user['scheduler'] = optim.lr_scheduler.ReduceLROnPlateau(user['opt'], patience=10, factor=0.1)
+         local_models[user_idx] = user
+     return local_models
+ 
+diff --git a/utils.py b/utils.py
+index 8e62118..4e2d07c 100644
+--- a/utils.py
++++ b/utils.py
+@@ -107,7 +107,7 @@ def initializations(args):
+     boardio = SummaryWriter(log_dir='checkpoints/' + args.exp_name)
+     textio = IOStream('checkpoints/' + args.exp_name + '/run.log')
+ 
+-    best_val_acc = np.NINF
++    best_val_acc = -np.inf
+     path_best_model = 'checkpoints/' + args.exp_name + '/model.best.t7'
+ 
+     return boardio, textio, best_val_acc, path_best_model

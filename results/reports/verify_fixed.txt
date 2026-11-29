@@ -1,0 +1,36 @@
+eps=4 R=1: exact worst-case eps=3.9771 (<= 4: True); levels=2 (2^R=2)
+eps=3 R=2: exact worst-case eps=3.0000 (<= 3: True); levels=4 (2^R=4)
+
+== A. Per-entry channel of each arm: levels and exact worst-case eps
+p=1.0  R=1 nominal eps=4 (Laplace b=0.5): exact worst-case 3.9771; levels used 2 (2^R=2); channel gain 0.799
+p=0.5  R=2 nominal eps=8 (Laplace b=0.25): exact worst-case 8.0000; levels used 4 (2^R=4); channel gain 0.975
+p=0.25 R=4 nominal eps=16 (Laplace b=0.125): exact worst-case 16.0000; levels used 16 (2^R=16); channel gain 0.996
+
+== B. Whole-update budgets per client per round, on the REAL model layer shapes
+linear: D=7850 (D mod 4 = 2)
+   p=1.0  k=  7850 bits=  7850 (diff +0)  basic whole-update eps=    31400 (diff +0)  EXACT
+   p=0.5  k=  3925 bits=  7850 (diff +0)  basic whole-update eps=    31400 (diff +0)  EXACT
+   p=0.25 k=  1962 bits=  7848 (diff -2)  basic whole-update eps=    31392 (diff -8)  UNDER budget
+mlp: D=25818 (D mod 4 = 2)
+   p=1.0  k= 25818 bits= 25818 (diff +0)  basic whole-update eps=   103272 (diff +0)  EXACT
+   p=0.5  k= 12909 bits= 25818 (diff +0)  basic whole-update eps=   103272 (diff +0)  EXACT
+   p=0.25 k=  6454 bits= 25816 (diff -2)  basic whole-update eps=   103264 (diff -8)  UNDER budget
+cnn: D=6422 (D mod 4 = 2)
+   p=1.0  k=  6422 bits=  6422 (diff +0)  basic whole-update eps=    25688 (diff +0)  EXACT
+   p=0.5  k=  3211 bits=  6422 (diff +0)  basic whole-update eps=    25688 (diff +0)  EXACT
+   p=0.25 k=  1605 bits=  6420 (diff -2)  basic whole-update eps=    25680 (diff -8)  UNDER budget
+
+== C. Shared mask: determinism, dependence on (round, client, layer), uniformity
+same mask in a separate process: yes if no failure | inclusion frequency over 4000 rounds: mean 0.2500, min 0.232, max 0.266 (target 0.25)
+
+== D. Server reconstruction: unbiased over the random mask (identity channel, no noise)
+p=0.5: relative error of the 20000-mask average = 0.0073 (shrinks as 1/sqrt(N))
+p=0.25: relative error of the 20000-mask average = 0.0127 (shrinks as 1/sqrt(N))
+
+== E. Tighter accounting: approximate whole-update eps at delta=1e-5 (before quantisation, one round)
+linear: baseline 24310 | p=0.5: 27937 (+14.9%), matching per-entry eps=7.08 | p=0.25: 29756 (+22.4%), matching per-entry eps=13.22
+mlp: baseline 79046 | p=0.5: 91204 (+15.4%), matching per-entry eps=7.06 | p=0.25: 97402 (+23.2%), matching per-entry eps=13.16
+cnn: baseline 19941 | p=0.5: 22895 (+14.8%), matching per-entry eps=7.08 | p=0.25: 24370 (+22.2%), matching per-entry eps=13.24
+NOTE: basic composition matches (section B). Approximate (eps, delta) does NOT match unless the matching per-entry eps is used.
+
+ALL CHECKS PASSED

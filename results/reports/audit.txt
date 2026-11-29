@@ -1,0 +1,22 @@
+== 1. Output levels (nominal R bits allows 2^R)
+R=1: 3 levels, allowed 2, fixed-length bits needed 2
+R=2: 5 levels, allowed 4, fixed-length bits needed 3
+R=3: 9 levels, allowed 8, fixed-length bits needed 4
+== 2. Per-entry LDP against a server that knows the dither (inputs in [-1,1])
+R=1 nominal eps=3: noise scale 0.605 (needed 0.667), exact worst-case eps=3.307, bound 2/b=3.307
+R=1 nominal eps=3.5: noise scale 0.508 (needed 0.571), exact worst-case eps=3.940, bound 2/b=3.940
+R=1 nominal eps=4: noise scale 0.433 (needed 0.500), exact worst-case eps=4.619, bound 2/b=4.619
+R=2 nominal eps=3: noise scale 0.645 (needed 0.667), exact worst-case eps=3.100, bound 2/b=3.100
+R=2 nominal eps=3.5: noise scale 0.549 (needed 0.571), exact worst-case eps=3.641, bound 2/b=3.641
+R=2 nominal eps=4: noise scale 0.477 (needed 0.500), exact worst-case eps=4.193, bound 2/b=4.193
+== 3. 2-D quantizer error, normalised second moment (lower is better)
+released code: 0.0961
+square (plain scalar): 0.0833
+ideal hexagonal:       0.0802
+released vs hexagonal: 0.79 dB worse
+== 4. Vector mode with an odd-length tensor
+CRASH: RuntimeError shape '[2, -1]' is invalid for input of size 7
+== 5. Is |normalised entry| <= 1 (the sensitivity assumption)?
+gaussian: 0.27% outside, max |z| = 1.5
+heavy-tailed: 1.25% outside, max |z| = 32.4
+sparse: 2.53% outside, max |z| = 6.4

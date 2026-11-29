@@ -1,0 +1,78 @@
+
+### linear: clean FL 90.97 +/- 0.39
+eps=4 R=1
+  released         n=5 acc  91.13 +/- 0.32 | last5  91.03 | NMSE 1.084
+  released_wiener  n=5 acc  90.81 +/- 0.08 | last5  90.78 | NMSE 0.493
+  fixed            n=5 acc  90.95 +/- 0.46 | last5  90.93 | NMSE 1.485
+  fixed_const      n=5 acc  90.95 +/- 0.46 | last5  90.93 | NMSE 1.485
+  fixed_wiener     n=5 acc  90.41 +/- 0.12 | last5  90.34 | NMSE 0.644
+  wiener-released acc: -0.316 [95% CI -0.720, +0.088] wins 0/5
+  wiener-released acc_last5: -0.252 [95% CI -0.553, +0.048] wins 1/5
+  wiener-released nmse: -0.591 [95% CI -0.603, -0.580] wins 5/5 (54.6% lower)
+  wiener-fixed acc: -0.542 [95% CI -1.106, +0.022] wins 0/5
+  wiener-fixed acc_last5: -0.592 [95% CI -0.807, -0.378] wins 0/5
+  wiener-fixed nmse: -0.842 [95% CI -0.847, -0.837] wins 5/5 (56.7% lower)
+eps=3 R=2
+  released         n=5 acc  91.15 +/- 0.34 | last5  90.97 | NMSE 1.721
+  released_wiener  n=5 acc  90.56 +/- 0.14 | last5  90.51 | NMSE 0.592
+  fixed            n=5 acc  91.00 +/- 0.33 | last5  90.96 | NMSE 1.810
+  fixed_const      n=5 acc  91.00 +/- 0.33 | last5  90.96 | NMSE 1.810
+  fixed_wiener     n=5 acc  90.48 +/- 0.14 | last5  90.38 | NMSE 0.632
+  wiener-released acc: -0.584 [95% CI -1.151, -0.017] wins 1/5
+  wiener-released acc_last5: -0.457 [95% CI -0.592, -0.323] wins 0/5
+  wiener-released nmse: -1.130 [95% CI -1.142, -1.117] wins 5/5 (65.6% lower)
+  wiener-fixed acc: -0.520 [95% CI -0.991, -0.049] wins 0/5
+  wiener-fixed acc_last5: -0.581 [95% CI -0.867, -0.294] wins 0/5
+  wiener-fixed nmse: -1.179 [95% CI -1.188, -1.169] wins 5/5 (65.1% lower)
+
+### mlp: clean FL 92.79 +/- 0.40
+eps=4 R=1
+  released         n=5 acc  92.08 +/- 0.41 | last5  91.83 | NMSE 1.354
+  released_wiener  n=5 acc  89.94 +/- 0.32 | last5  89.68 | NMSE 0.604
+  fixed            n=5 acc  90.88 +/- 0.50 | last5  90.49 | NMSE 1.788
+  fixed_const      n=5 acc  90.88 +/- 0.50 | last5  90.49 | NMSE 1.788
+  fixed_wiener     n=5 acc  83.84 +/- 4.13 | last5  82.77 | NMSE 0.784
+  wiener-released acc: -2.138 [95% CI -2.720, -1.556] wins 0/5
+  wiener-released acc_last5: -2.144 [95% CI -2.521, -1.767] wins 0/5
+  wiener-released nmse: -0.750 [95% CI -0.780, -0.720] wins 5/5 (55.4% lower)
+  wiener-fixed acc: -7.038 [95% CI -12.387, -1.689] wins 0/5
+  wiener-fixed acc_last5: -7.716 [95% CI -13.751, -1.680] wins 0/5
+  wiener-fixed nmse: -1.005 [95% CI -1.038, -0.971] wins 5/5 (56.2% lower)
+eps=3 R=2
+  released         n=5 acc  91.94 +/- 0.31 | last5  91.65 | NMSE 2.140
+  released_wiener  n=5 acc  88.66 +/- 0.75 | last5  88.36 | NMSE 0.682
+  fixed            n=5 acc  91.60 +/- 0.51 | last5  91.30 | NMSE 2.208
+  fixed_const      n=5 acc  91.60 +/- 0.51 | last5  91.30 | NMSE 2.208
+  fixed_wiener     n=5 acc  86.52 +/- 1.18 | last5  85.68 | NMSE 0.760
+  wiener-released acc: -3.280 [95% CI -4.176, -2.384] wins 0/5
+  wiener-released acc_last5: -3.294 [95% CI -4.051, -2.537] wins 0/5
+  wiener-released nmse: -1.458 [95% CI -1.490, -1.427] wins 5/5 (68.1% lower)
+  wiener-fixed acc: -5.086 [95% CI -7.070, -3.102] wins 0/5
+  wiener-fixed acc_last5: -5.627 [95% CI -7.593, -3.661] wins 0/5
+  wiener-fixed nmse: -1.447 [95% CI -1.523, -1.372] wins 5/5 (65.6% lower)
+
+### cnn: clean FL 97.97 +/- 0.27
+eps=4 R=1
+  released         n=5 acc  97.80 +/- 0.21 | last5  97.79 | NMSE 1.356
+  released_wiener  n=5 acc  96.98 +/- 0.28 | last5  96.93 | NMSE 0.527
+  fixed            n=5 acc  97.63 +/- 0.28 | last5  97.56 | NMSE 1.771
+  fixed_const      n=5 acc  97.63 +/- 0.28 | last5  97.56 | NMSE 1.771
+  fixed_wiener     n=5 acc  96.58 +/- 0.41 | last5  96.49 | NMSE 0.654
+  wiener-released acc: -0.824 [95% CI -1.033, -0.615] wins 0/5
+  wiener-released acc_last5: -0.867 [95% CI -1.005, -0.728] wins 0/5
+  wiener-released nmse: -0.829 [95% CI -0.886, -0.771] wins 5/5 (61.1% lower)
+  wiener-fixed acc: -1.048 [95% CI -1.354, -0.742] wins 0/5
+  wiener-fixed acc_last5: -1.071 [95% CI -1.450, -0.693] wins 0/5
+  wiener-fixed nmse: -1.117 [95% CI -1.193, -1.041] wins 5/5 (63.1% lower)
+eps=3 R=2
+  released         n=5 acc  97.56 +/- 0.30 | last5  97.60 | NMSE 2.169
+  released_wiener  n=5 acc  96.69 +/- 0.26 | last5  96.60 | NMSE 0.621
+  fixed            n=5 acc  97.52 +/- 0.25 | last5  97.53 | NMSE 2.223
+  fixed_const      n=5 acc  97.52 +/- 0.25 | last5  97.53 | NMSE 2.223
+  fixed_wiener     n=5 acc  96.62 +/- 0.34 | last5  96.54 | NMSE 0.651
+  wiener-released acc: -0.870 [95% CI -1.021, -0.719] wins 0/5
+  wiener-released acc_last5: -0.998 [95% CI -1.174, -0.823] wins 0/5
+  wiener-released nmse: -1.547 [95% CI -1.641, -1.453] wins 5/5 (71.3% lower)
+  wiener-fixed acc: -0.900 [95% CI -1.143, -0.657] wins 0/5
+  wiener-fixed acc_last5: -0.987 [95% CI -1.156, -0.818] wins 0/5
+  wiener-fixed nmse: -1.572 [95% CI -1.674, -1.470] wins 5/5 (70.7% lower)

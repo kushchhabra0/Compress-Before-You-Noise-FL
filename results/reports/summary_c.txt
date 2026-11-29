@@ -1,0 +1,23 @@
+== metric: acc
+linear eps=4 c=1.5: fixed 90.95 -> tuned 91.04±0.30 | diff +0.09 [-0.20, +0.38] wins 4/5 | released 91.13
+linear eps=3 c=2.5: fixed 91.00 -> tuned 91.06±0.48 | diff +0.06 [-0.18, +0.30] wins 3/5 | released 91.15
+mlp    eps=4 c=2.5: fixed 90.88 -> tuned 91.11±0.43 | diff +0.23 [-0.57, +1.04] wins 4/5 | released 92.08
+mlp    eps=3 c=2.5: fixed 91.60 -> tuned 91.69±0.38 | diff +0.09 [-0.27, +0.44] wins 3/5 | released 91.94
+cnn    eps=4 c=2.0: fixed 97.63 -> tuned 97.79±0.16 | diff +0.17 [+0.00, +0.33] wins 5/5 | released 97.80
+cnn    eps=3 c=2.0: fixed 97.52 -> tuned 97.79±0.18 | diff +0.27 [+0.14, +0.40] wins 5/5 | released 97.56
+average over 6 settings, per seed: +0.15 [-0.01, +0.31] wins 4/5
+== metric: acc_last5
+linear eps=4 c=1.5: fixed 90.93 -> tuned 90.94±0.05 | diff +0.00 [-0.18, +0.19] wins 3/5 | released 91.03
+linear eps=3 c=2.5: fixed 90.96 -> tuned 91.02±0.05 | diff +0.06 [-0.13, +0.25] wins 2/5 | released 90.97
+mlp    eps=4 c=2.5: fixed 90.49 -> tuned 90.92±0.26 | diff +0.43 [+0.16, +0.70] wins 5/5 | released 91.83
+mlp    eps=3 c=2.5: fixed 91.30 -> tuned 91.30±0.38 | diff -0.00 [-0.28, +0.27] wins 3/5 | released 91.65
+cnn    eps=4 c=2.0: fixed 97.56 -> tuned 97.79±0.21 | diff +0.22 [+0.12, +0.33] wins 5/5 | released 97.79
+cnn    eps=3 c=2.0: fixed 97.53 -> tuned 97.80±0.22 | diff +0.28 [+0.23, +0.33] wins 5/5 | released 97.60
+average over 6 settings, per seed: +0.17 [+0.08, +0.25] wins 5/5
+NMSE
+linear 4 1.485 -> 0.582
+linear 3 1.81 -> 1.274
+mlp 4 1.788 -> 1.336
+mlp 3 2.208 -> 1.586
+cnn 4 1.771 -> 0.84
+cnn 3 2.223 -> 0.996
