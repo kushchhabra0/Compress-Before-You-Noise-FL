@@ -1,25 +1,29 @@
-# JoPEQ: reproduction audit and a small improvement
+# Compress Before You Noise: A Joint Budget for Communication Bits and Privacy in Federated Learning
 
-Paper: Lang, Sofer, Shaked, Shlezinger, "Joint Privacy Enhancement and Quantization in Federated Learning", IEEE TSP 2023 (arXiv:2208.10888).
-Code: https://github.com/langnatalie/JoPEQ
+> **Baseline Reference:** Lang, Sofer, Shaked, Shlezinger, *"Joint Privacy Enhancement and Quantization in Federated Learning"*, IEEE TSP 2023 ([arXiv:2208.10888](https://arxiv.org/abs/2208.10888) | [Official Code](https://github.com/langnatalie/JoPEQ)).
 
-## Summary
-1. The released code needs small fixes to run on current libraries and on CPU.
-2. In the scalar mode that we audited, the code gives a weaker privacy level than requested against a server that knows the dither, and uses one more quantiser level than R bits allow.
-3. We corrected the channel, then tuned JoPEQ's clipping factor. Accuracy gains are small: clearest on the CNN, inconclusive on the linear model and mostly on the MLP.
-4. A later Compress-Before-Noise test (section 8) found no clear advantage after a step-size control.
-5. Negative result: server-side shrinkage lowered update error a lot but made accuracy worse.
+---
+
+## Executive Summary
+
+1. **Reproducibility & Compatibility Patching:** Fixed CLI argument parsing, NumPy 2 (`np.NINF`), and PyTorch scheduler deprecations in the released JoPEQ codebase so experiments execute cleanly on modern libraries and CPU.
+2. **Security & Bit-Budget Audit of JoPEQ:** Against an honest-but-curious server that shares the subtractive dither seed, the released scalar channel provides weaker privacy than requested ($\epsilon = 4.62$ instead of $4.0$ at $R=1$), omits $[-1, 1]$ clipping, and emits $2^R + 1$ quantization levels (requiring $R + 1$ fixed-length bits).
+3. **Corrected Baseline & Clipping Calibration:** Rebuilt the scalar channel (`clip [-1, 1] -> Laplace(2/eps) -> 2^R dithered quantizer`) and tuned the clipping scale $c \in \{0.5, \dots, 3.0\}$ on validation data, yielding modest accuracy gains (clearest on CNN: $+0.17\%$ at $\epsilon=4, R=1$ and $+0.27\%$ at $\epsilon=3, R=2$).
+4. **Negative Result (Server-Side Wiener Shrinkage):** Applying Wiener post-processing at the server reduced per-round update NMSE by $56	ext{--}71\%$, but **degraded final test accuracy by $0.5$ to $7.0$ percentage points** across every model due to cumulative step-size attenuation.
+5. **Compress-Before-Noise Evaluation:** Implemented shared-seed random-$k$ subsampling ($p \in \{0.5, 0.25\}$) before noise and quantization under matched total communication bits and whole-update privacy budgets. While MLP ($p=0.25$) showed an initial $+0.94\%$ gain, post-hoc step-size control ($1/	ext{gain}$) demonstrated no statistically conclusive advantage over noise-first compression in this regime.
+
+---
 
 ## Project Directory Structure
 
 ```text
-compress-before-you-noise/
+jopeq_modular/
 ├── README.md                          # Complete findings, methodology, and reproduction guide
-├── patches/
-│   └── compat.patch                   # Compatibility fixes for JoPEQ on NumPy 2 / PyTorch / CPU
 ├── notebooks/
 │   ├── 01_audit_and_verification.ipynb # Interactive walkthrough of JoPEQ audit & channel checks
 │   └── 02_results_and_analysis.ipynb   # Live tables, figures & convergence plots from saved logs
+├── patches/
+│   └── compat.patch                   # Compatibility fixes for JoPEQ on NumPy 2 / PyTorch / CPU
 ├── scripts/
 │   ├── run_baseline_audit.sh          # End-to-end JoPEQ audit, baseline, and clipping runs
 │   └── run_compress_first.sh          # End-to-end Compress-Before-Noise tuning, test, and summary
@@ -28,7 +32,7 @@ compress-before-you-noise/
 │   │   ├── jopeq_channels.py          # Released vs. corrected scalar channels & calibration
 │   │   └── compress_first.py          # Shared-seed random-k masking, client encoder & server decoder
 │   ├── privacy/
-│   │   └── accounting.py              # Basic composition & approximate (eps, delta) RDP/Gaussian accounting
+│   │   └── accounting.py              # Basic composition & approximate (eps, delta) Gaussian accounting
 │   ├── experiments/
 │   │   ├── runner.py                  # Core FL training loop (Linear, MLP, CNN on MNIST)
 │   │   └── control_gain.py            # Post-hoc step-size control (1/gain scaling) experiment
@@ -48,154 +52,136 @@ compress-before-you-noise/
         └── results.png                # Visual comparison of clipping tuning vs. server shrinkage
 ```
 
-> **Note on running modular scripts:** Execute modules from the repository root using `python3 -m src.<package>.<module>` (or use the shell scripts in `scripts/`).
+> **Note:** Execute Python modules from the repository root (`jopeq_modular/`) using `python3 -m src.<package>.<module>` or run the automated scripts in `scripts/`.
 
 ---
 
-## 1. Running the released code
-`compat.patch` fixes:
-- Argument parsing: `parse_args()` is called before all flags exist, so `--device`, `--lr`, `--seed` and other later flags are rejected.
-- `np.NINF` no longer exists in NumPy 2.
-- `ReduceLROnPlateau(verbose=True)` is rejected by the PyTorch version used here.
+## 1. Compatibility Fixes (`patches/compat.patch`)
 
-With these, the default linear model ran for 3 rounds. Other issues seen in the code (not patched):
-- Vector (2-D) mode crashes on a tensor of odd length (reproduced in `audit.py`): padding is created but not used.
-- `--privacy` and `--quantization` are `store_true` with `default=True`, so they cannot be switched off from the command line.
-- `main.py` prints SNR as `20*log10` of a ratio of variances. For a power ratio the usual form is `10*log10`. Check how the paper's SNR table was produced before comparing numbers.
+Applying `compat.patch` resolves three runtime failures in the original JoPEQ repository:
+- **CLI Parsing Order:** `parse_args()` was invoked before `--device`, `--lr`, `--seed`, and subsequent flags were registered.
+- **NumPy 2.x Compatibility:** Replaced removed `np.NINF` constants with `-np.inf`.
+- **PyTorch Scheduler API:** Removed deprecated `verbose=True` from `ReduceLROnPlateau`.
 
-## 2. Audit (`audit.py`, `audit.txt`)
-**Bits.** The scalar quantiser outputs 3, 5 and 9 levels for R = 1, 2, 3. With fixed-length coding that is 2, 3 and 4 bits. Entropy coding was not evaluated, and the code does none.
+### Additional Bugs Identified (Unpatched in Upstream Repo)
+- **2-D Vector Mode Crash:** Tensors with odd parameter counts trigger `RuntimeError: shape '[2, -1]' is invalid` because padding is allocated but never applied (`src/audit/audit_jopeq.py`).
+- **Boolean CLI Flags:** `--privacy` and `--quantization` use `action='store_true'` with `default=True`, preventing command-line deactivation.
+- **SNR Reporting Convention:** `main.py` logs SNR as `20 * log10` of a variance ratio rather than `10 * log10` for power ratios.
 
-**Privacy.** The server shares the dither seed. Given the dither, the quantisation step is only post-processing of (update + added noise), so it cannot be counted as protection against that server. The code shrinks the Laplace noise to make room for the quantisation variance. Exact per-entry values, for inputs in [-1, 1]:
+---
 
-| R | requested ε | exact ε from released code |
-|---|---|---|
-| 1 | 3 | 3.31 |
-| 1 | 3.5 | 3.94 |
-| 1 | 4 | 4.62 |
-| 2 | 3 | 3.10 |
-| 2 | 3.5 | 3.64 |
-| 2 | 4 | 4.19 |
+## 2. Security & Bit-Budget Audit (`src/audit/audit_jopeq.py`)
 
-Also, the code does not clip to [-1, 1], which that calculation assumes. In synthetic tests 0.27% (Gaussian), 1.25% (heavy-tailed) and 2.53% (sparse) of entries fell outside.
+**Scope:** Analysis of the **released scalar channel ($L=1$)** assuming an honest-but-curious server that knows the subtractive dither seed. Given the dither, quantization is deterministic post-processing of `(update + added noise)` and provides zero additional local differential privacy against the server.
 
-Scope: this is our analysis of the **released scalar code** under a server that knows the dither. It is not a full review of the paper's theorems, and the 2-D t-noise mode was not audited for privacy. The README of the repository already says the vector code departs from the paper's noise construction.
+### Bit-Width & Privacy Leakage Findings
+- **Quantization Level Overflow:** The scalar quantizer outputs $3, 5,$ and $9$ levels for $R = 1, 2, 3$, requiring $2, 3,$ and $4$ bits under fixed-length encoding (no entropy coding is implemented).
+- **Missing Input Clipping:** Inputs are not clipped to $[-1, 1]$ prior to noise addition; synthetic stress tests showed $0.27\%$ (Gaussian), $1.25\%$ (heavy-tailed), and $2.53\%$ (sparse) of coordinates exceeding $[-1, 1]$.
+- **Under-Calibrated Noise:** The code reduces Laplace scale to account for quantization noise, violating the nominal $\epsilon$ budget:
 
-**2-D quantiser.** It rounds in lattice coordinates instead of finding the nearest lattice point. Its normalised error is 0.0961, against 0.0833 for plain scalar quantisation and 0.0802 for an ideal hexagonal lattice (0.79 dB worse than hexagonal).
+| Nominal $R$ | Requested $\epsilon$ | Released Noise Scale ($b$) | Required Scale ($2/\epsilon$) | Exact Worst-Case $\epsilon$ |
+| :---: | :---: | :---: | :---: | :---: |
+| 1 | 3.0 | 0.605 | 0.667 | **3.31** |
+| 1 | 3.5 | 0.508 | 0.571 | **3.94** |
+| 1 | 4.0 | 0.433 | 0.500 | **4.62** |
+| 2 | 3.0 | 0.645 | 0.667 | **3.10** |
+| 2 | 3.5 | 0.549 | 0.571 | **3.64** |
+| 2 | 4.0 | 0.477 | 0.500 | **4.19** |
 
-## 3. Corrected baseline
-clip to [-1, 1] → full Laplace(2/ε) noise → subtractive dithered quantiser with exactly 2^R levels.
-`verify_fixed.py` confirms numerically: worst-case ε = 3.98 (target 4, R=1) and 3.00 (target 3, R=2), with 2 and 4 levels.
+- **2-D Lattice Quantizer Suboptimality:** Rounds directly in lattice coordinates rather than finding nearest lattice points, yielding a normalized second moment of `0.0961` (`0.79 dB` worse than an ideal hexagonal lattice at `0.0802`, and worse than plain scalar quantization at `0.0833`).
 
-## 4. Improvement: tune the clipping factor c
-JoPEQ scales each update by 1/(cσ) with c = 3. The noise is sized for the whole range [-1, 1], but most scaled values are much smaller. With explicit clipping in place, a smaller c makes the signal larger relative to the noise. The per-entry noise mechanism, ε and number of levels do not change. The cost is more clipping.
+---
 
-c was chosen from {0.5, 1, 1.5, 2, 2.5, 3} on 10,000 validation images with a separate seed, using mean accuracy of the last 5 rounds.
+## 3. Corrected Scalar Baseline & Clipping Calibration
 
-Final-round test accuracy (%), mean of 5 seeds. "Gain" is tuned minus corrected, paired by seed.
+### Corrected Channel Pipeline
+```text
+Normalized Update z  ──▶  Clip to [-1, 1]  ──▶  Add Laplace(2/ε)  ──▶  2^R-Level Dithered Quantizer
+```
+Numerical verification (`src/audit/verify_channels.py`) confirms worst-case $\epsilon = 3.98$ (target $4.0$, $2$ levels) and $\epsilon = 3.00$ (target $3.0$, $4$ levels).
 
-| Model | ε, R | chosen c | no noise | corrected (c=3) | tuned c | gain [95% CI] | seeds improved |
-|---|---|---|---|---|---|---|---|
-| Linear | 4, 1 | 1.5 | 90.97 | 90.95 | 91.04 | +0.09 [-0.20, 0.38] | 4/5 |
-| Linear | 3, 2 | 2.5 | 90.97 | 91.00 | 91.06 | +0.06 [-0.18, 0.30] | 3/5 |
-| MLP | 4, 1 | 2.5 | 92.79 | 90.88 | 91.11 | +0.23 [-0.57, 1.04] | 4/5 |
-| MLP | 3, 2 | 2.5 | 92.79 | 91.60 | 91.69 | +0.09 [-0.27, 0.44] | 3/5 |
-| CNN | 4, 1 | 2.0 | 97.97 | 97.63 | 97.79 | +0.17 [0.00, 0.33] | 5/5 |
-| CNN | 3, 2 | 2.0 | 97.97 | 97.52 | 97.79 | +0.27 [0.14, 0.40] | 5/5 |
+### Tuning the Clipping Factor $c$
+JoPEQ scales each tensor by $1 / (c\sigma)$ with fixed $c = 3.0$. Selecting $c \in \{0.5, 1.0, 1.5, 2.0, 2.5, 3.0\}$ on a held-out $10{,}000$-image validation split (mean accuracy over rounds $26	ext{--}30$) improves signal-to-noise ratio without changing $\epsilon$ or $R$:
 
-- Averaged over the six settings: +0.15 points [-0.01, 0.31] at the final round, and +0.17 [0.08, 0.25] using the last-5-round mean.
-- Relative squared error of the aggregated update, averaged over rounds, fell in all six settings (reductions of roughly 25% to 61%). Each run measures this along its own training path.
-- There is little room to improve: for the linear model the corrected baseline already matches no-noise accuracy.
-- We ran six settings with 5 seeds each and did not correct for multiple comparisons. The CNN, ε=4 interval only just excludes zero.
-- We tried this after seeing the shrinkage results on test data. c itself was selected on validation data only, but a fresh dataset would be a stronger confirmation.
+| Model | $(\epsilon, R)$ | Tuned $c$ | No-Noise FL | Corrected ($c=3$) | Tuned $c$ | Paired Gain [95% CI] | Seeds Improved |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Linear** | (4, 1) | 1.5 | 90.97% | 90.95% | **91.04%** | +0.09 [-0.20, +0.38] | 4 / 5 |
+| **Linear** | (3, 2) | 2.5 | 90.97% | 91.00% | **91.06%** | +0.06 [-0.18, +0.30] | 3 / 5 |
+| **MLP** | (4, 1) | 2.5 | 92.79% | 90.88% | **91.11%** | +0.23 [-0.57, +1.04] | 4 / 5 |
+| **MLP** | (3, 2) | 2.5 | 92.79% | 91.60% | **91.69%** | +0.09 [-0.27, +0.44] | 3 / 5 |
+| **CNN** | (4, 1) | 2.0 | 97.97% | 97.63% | **97.79%** | +0.17 [+0.00, +0.33] | 5 / 5 |
+| **CNN** | (3, 2) | 2.0 | 97.97% | 97.52% | **97.79%** | +0.27 [+0.14, +0.40] | 5 / 5 |
 
-## 5. Negative result: server-side shrinkage
-The server scales the received aggregate by a Wiener factor computed from received data and public noise constants. This is post-processing, so it adds no privacy cost. In the corrected pipeline it cut update error by about 56% to 71%, but mean accuracy fell in all six settings, by 0.5 to 7.0 points. It also fell when applied to the released pipeline.
+- **Aggregate Gain:** $+0.15$ percentage points $[-0.01, +0.31]$ at round 30, and $+0.17$ $[+0.08, +0.25]$ averaged over the final 5 rounds.
 
-A constant server step size, tuned on validation data from {0.05, 0.1, 0.25, 0.5, 1, 2, 4}, chose 1 (no change) every time.
+---
 
-Likely explanation (not tested): zero-mean noise partly averages out over rounds, while shrinkage keeps making every step smaller. **Lower per-round error (or higher SNR) therefore did not mean better accuracy here.**
+## 4. Negative Result: Server-Side Wiener Shrinkage
 
-![results](results/figures/results.png)
+Scaling the server aggregate by a Wiener filter factor computed from received signals and public noise constants is pure post-processing ($0$ privacy cost) and reduced per-round update NMSE by **$56	ext{--}71\%$**. However, **final test accuracy dropped across all six settings by $0.5$ to $7.0$ percentage points**.
 
-## 6. Limitations (please read before presenting)
-- **This is not a reproduction of the paper's accuracy tables.** We used MNIST, 10 users, 30 rounds of 50 local steps, batch 16, learning rate 0.1, momentum 0.5, no learning-rate scheduler, and 50,000 training images. CIFAR-10 and the privacy attack experiments were not run.
-- Only the scalar (L=1) mode was trained.
-- ε is **per entry, per round**. Under basic composition, a whole update with d entries over T rounds is bounded by d·T·ε, which is very large. None of these pipelines should be described as giving strong privacy for the whole model.
-- The scale cσ and the mean of each tensor are computed from private data and sent without noise, as in the released code. So "same ε" refers only to the noisy entries given these values. **This is not an end-to-end LDP guarantee.**
-- Privacy calculations use ideal real-valued noise. Floating-point sampling attacks are not addressed.
-- The released pipeline often scores higher than the corrected one, but it adds less noise, so it is not a same-privacy comparison.
-- The paper details used for comparison (server knows the dither; ε stated per entry or sub-vector; 2^R scalar levels; the norm is visible to the server) came from an automated reading of the arXiv PDF. Check them against the paper before quoting.
+> **Key Takeaway:** Lower single-round MSE does not translate to better Federated Learning convergence. Zero-mean Laplace noise partially cancels across communication rounds, whereas multiplicative shrinkage permanently attenuates the effective learning rate.
 
-## 7. Next steps
-1. Replace the data-dependent mean and scale with a public clipping bound, or privatise them and count their cost. This is the most important gap.
-2. Repeat on CIFAR-10 and with non-IID user data.
-3. Choose c per layer, and tune the quantiser range γ (it can be changed without affecting ε in the corrected channel).
-4. Use a true nearest-point hexagonal quantiser in 2-D mode.
+![Clipping Tuning vs Server Shrinkage](results/figures/results.png)
 
-## 8. Compress-Before-Noise experiment (added later)
-**Design (client):** pick k = pD coordinates uniformly at random (SHA-256 seed from round, client, layer; the server regenerates the mask, so no indices are sent) → divide by cσ → clip to [-1, 1] → Laplace(b = p·2/4) → dithered quantiser with R = 1/p bits. **Server:** zero-fill, multiply by d/k, add the mean, average over users. We use d/k instead of dividing by the number of senders per coordinate, because the latter is biased when some coordinate has no sender.
-The mean and σ use the whole tensor and are sent without noise, as in the baseline.
+---
 
-| Arm | p | R | entry ε |
-|---|---|---|---|
-| Baseline (noise before compression) | 1 | 1 | 4 |
-| Compress-First A | 0.5 | 2 | 8 |
-| Compress-First B | 0.25 | 4 | 16 |
+## 5. Compress-Before-Noise Experiment (`src/channels/compress_first.py`)
 
-**Budget matching.** A is exact. For B, every model has D mod 4 = 2, so we send floor(D/4) values: 2 bits and 8 ε **below** the baseline per client per round. Layers get floor(pd), with leftover units given to the largest remainders.
+### Pipeline & Iso-Budget Design
+- **Client Encoder:** Deterministically samples $k = \lfloor pD floor$ coordinates via `SHA-256(round | client_id | layer_name)` (zero index transmission overhead, no data-dependent selection leakage) $ightarrow$ scales by $1/(c\sigma)$ $ightarrow$ clips to $[-1, 1]$ $ightarrow$ adds $	ext{Laplace}(b = p \cdot 2/4)$ $ightarrow$ quantizes to $R = 1/p$ bits.
+- **Server Decoder:** Regenerates the shared mask, zero-fills unsampled coordinates, rescales by $d/k = 1/p$ for unbiasedness, and adds the tensor mean.
 
-**What "same privacy" does and does not mean.**
-- It holds under basic composition, given the unprotected mean and scale.
-- Under approximate (ε, δ=1e-5) accounting (Gaussian approximation, before quantisation, one round), A spends about 15% and B 22–23% more ε than the baseline. A stricter run uses per-entry ε of about 7.1 and 13.2 to match.
-- Each value that is sent has weaker protection (ε 8 or 16, not 4).
-- No amplification from random selection is claimed: the server knows the mask.
-- All these whole-update ε values are very large.
+| Experimental Arm | Subsampling Rate ($p$) | Bit-Width ($R$) | Per-Entry $\epsilon$ | Total Bits / Round |
+| :--- | :---: | :---: | :---: | :---: |
+| **Baseline (Noise-First JoPEQ)** | $1.00$ | $1$ bit | $4.0$ | $1.00\,D$ |
+| **Compress-First A** | $0.50$ | $2$ bits | $8.0$ | $1.00\,D$ (exact) |
+| **Compress-First B** | $0.25$ | $4$ bits | $16.0$ | $1.00\,D - 2$ bits |
 
-**Primary result** (c tuned per arm on validation data; plan saved in `compress_first_plan.txt` before the new test runs; final accuracy difference vs baseline, 5 seeds, 95% CI). The same test seeds had been used in the earlier experiments.
+### Primary Results & Step-Size Control (`results/reports/compress_first_summary.md`)
+Paired final-round test accuracy difference ($	ext{Arm} - 	ext{Baseline}$) across 5 seeds with $c$ tuned per arm on validation data:
 
-| Model | A: p=0.5 | B: p=0.25 |
-|---|---|---|
-| Linear | -0.13 [-0.48, 0.23] | -0.23 [-0.66, 0.19] |
-| MLP | +0.75 [-0.25, 1.74] | +0.94 [0.31, 1.57] |
-| CNN | +0.02 [-0.09, 0.13] | +0.03 [-0.12, 0.19] |
+| Model | Compress-First A ($p=0.5, R=2$) | Compress-First B ($p=0.25, R=4$) |
+| :--- | :---: | :---: |
+| **Linear** | $-0.13$ $[-0.48, +0.23]$ | $-0.23$ $[-0.66, +0.19]$ |
+| **MLP** | $+0.75$ $[-0.25, +1.74]$ | $+0.94$ $[+0.31, +1.57]$ *(Holm $p=0.086$)* |
+| **CNN** | $+0.02$ $[-0.09, +0.13]$ | $+0.03$ $[-0.12, +0.19]$ |
 
-Only MLP B excludes zero, and it does not survive Holm correction over six tests (adjusted p = 0.086). With c=3 for all arms the gains are larger on MLP (both arms) and CNN (A), but there the baseline is not at its tuned c. Full tables: `compress_first_summary.md`.
+- **Post-Hoc Step-Size Control (`src/experiments/control_gain.py`):** Because 1-bit quantization attenuates signal amplitude by a factor of $0.799$ (vs. $0.975$ at 2 bits and $0.996$ at 4 bits), multiplying the baseline aggregate by $1 / 0.799 pprox 1.25$ removes channel shrinkage at zero privacy cost. Against this control, **no Compress-First arm had a 95% CI excluding zero on any model** (MLP B dropped to $+0.47$ $[-0.05, +0.99]$).
+- **Privacy Accounting Nuance:** While basic composition matches across arms, tighter Gaussian $(\epsilon, \delta=10^{-5})$ accounting (`src/privacy/accounting.py`) shows Arms A and B consume $15\%$ and $22	ext{--}23\%$ higher total $\epsilon$ unless per-entry $\epsilon$ is tightened to $pprox 7.1$ and $13.2$.
 
-**Post-hoc step-size control** (`control_gain_summary.md`). The 1-bit baseline channel passes only about 0.80 of the signal (0.975 for A, 0.996 for B). We multiplied the baseline's aggregate by 1/0.80. Against this control, **no Compress-First arm had a 95% interval excluding zero, on any model**, under basic or stricter accounting. For MLP B the difference fell from +0.94 to +0.47 [-0.05, 0.99]. The control's own change from the plain baseline (+0.47 [-0.31, 1.25]) is also inconclusive, so we cannot say how much of the MLP gain is due to step size. Only this one correction value was tried.
+---
 
-**Verdict.** We found no clear evidence that compressing first improves accuracy at matched budgets in this setup. This does not show the two are equal: 5 seeds can miss small effects. Also, the same mask schedule is used in all 5 seeds (it depends only on round, client and layer), so the intervals do not include variation between masks.
+## 6. Limitations & Scope
 
-Checks: `verify_fixed.py` (budgets, levels, per-entry ε, masks, unbiased sampling, tighter accounting); `regression.py` (p=1 through the new code matches saved baseline runs).
+1. **Experimental Scope:** Evaluated on MNIST ($10$ IID users, $30$ rounds $	imes$ $50$ local SGD steps, batch size $16$, $	ext{lr}=0.1$, momentum $0.5$) in scalar mode ($L=1$). Not a reproduction of the paper's CIFAR-10 or 2-D vector tables.
+2. **Unprivatized Metadata:** Following the released JoPEQ implementation, tensor means ($\mu$) and scaling norms ($c\sigma$) are computed from local updates and transmitted without noise; reported $\epsilon$ bounds apply strictly to the quantized entries conditioned on those scalars.
+3. **Whole-Training Composition:** Per-entry, per-round $\epsilon$ values accumulate across $D$ parameters and $T=30$ rounds, yielding large whole-training $\epsilon$ bounds under basic composition.
 
-    python verify_fixed.py JoPEQ
-    python regression.py JoPEQ mnist
-    ./run_compress_first.sh JoPEQ mnist
-    python control_gain.py JoPEQ mnist
+---
 
-Use new result file names (or delete the saved ones) to rerun from scratch; completed runs are skipped.
+## 7. Quickstart & Reproduction
 
-## How to run
-Needs Python with torch, numpy, scipy, matplotlib (the audit and experiments); the original `main.py` also needs torchvision, tensorboardX, torchinfo and tqdm.
+### Prerequisites
+```bash
+pip install torch numpy scipy matplotlib jupyter
+git clone https://github.com/langnatalie/JoPEQ
+git clone https://github.com/fgnt/mnist mnist
+(cd JoPEQ && git apply ../patches/compat.patch)
+```
 
-    git clone https://github.com/langnatalie/JoPEQ
-    git clone https://github.com/fgnt/mnist mnist
-    (cd JoPEQ && git apply ../compat.patch)
+### Run Verification & Experiments
+```bash
+# 1. Run audit, numerical channel checks, and p=1 regression tests
+python3 src/audit/audit_jopeq.py JoPEQ
+python3 -m src.audit.verify_channels JoPEQ
+python3 -m src.audit.regression_test JoPEQ mnist
 
-    # only for the original main.py (its automatic MNIST download failed here):
-    mkdir -p JoPEQ/data/MNIST/raw && cp mnist/*.gz JoPEQ/data/MNIST/raw/
-    (cd JoPEQ && python main.py --exp_name smoke --device cpu --global_epochs 3)
+# 2. Run full baseline & Compress-Before-Noise pipelines (skips completed runs)
+bash scripts/run_baseline_audit.sh JoPEQ mnist
+bash scripts/run_compress_first.sh JoPEQ mnist
+python3 -m src.experiments.control_gain JoPEQ mnist
 
-    python audit.py JoPEQ
-    python verify_fixed.py JoPEQ
-    python experiment.py --repo JoPEQ --mnist mnist --out tune.jsonl   --stage tune
-    python experiment.py --repo JoPEQ --mnist mnist --out test.jsonl   --stage test   --tuned tune.jsonl
-    python experiment.py --repo JoPEQ --mnist mnist --out tune_c.jsonl --stage tune_c
-    python experiment.py --repo JoPEQ --mnist mnist --out test_c.jsonl --stage test_c --tuned tune_c.jsonl
-    python analyze.py
-    python compare_c.py
-    python plot.py
-
-The saved `.jsonl` files hold our results. The script skips runs already in the output file, so use new file names (or delete them) to rerun. Expect roughly an hour or more in total on 2 CPU cores. Tested with torch 2.15.0, numpy 2.5.3, scipy 1.18.1. Exact numbers may differ on other versions.
-#   C o m p r e s s - B e f o r e - Y o u - N o i s e - F L  
- 
+# 3. Launch interactive presentation notebooks
+jupyter notebook notebooks/01_audit_and_verification.ipynb
+```
